@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador Interactivo - Regla de Simpson</title>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --panel-bg: #151c2c;
+            --text-color: #f3f4f6;
+            --accent-pink: #d946ef;
+            --accent-orange: #f97316;
+            --accent-teal: #14b8a6;
+            --grid-color: rgba(56, 189, 248, 0.15);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            color: var(--accent-pink);
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        p.subtitle {
+            color: #9ca3af;
+            margin-top: 0;
+            margin-bottom: 25px;
+            text-align: center;
+            max-width: 600px;
+        }
+
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 25px;
+            justify-content: center;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        .canvas-container {
+            background-color: #05070c;
+            border: 2px solid #2d3748;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7);
+            position: relative;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            cursor: crosshair;
+        }
+
+        .controls-panel {
+            background-color: var(--panel-bg);
+            border-radius: 12px;
+            padding: 25px;
+            width: 350px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: #cbd5e1;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        label span {
+            color: var(--accent-teal);
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            background: #2d3748;
+            border-radius: 5px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--accent-pink);
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .stats {
+            background-color: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            padding: 15px;
+            border-left: 4px solid var(--accent-pink);
+            font-family: monospace;
+            font-size: 0.95rem;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .explanation {
+            font-size: 0.85rem;
+            line-height: 1.5;
+            color: #9ca3af;
+            border-top: 1px solid #2d3748;
+            padding-top: 15px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            margin-bottom: 4px;
+        }
+
+        .color-box {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Regla de Simpson Interactiva</h1>
+    <p class="subtitle">Explora cómo se divide el área bajo la curva mediante parábolas aproximadas construidas a partir de grupos de 3 puntos sucesivos.</p>
+
+    <div class="container">
+        <div class="canvas-container">
+            <canvas id="simpsonCanvas" width="750" height="450"></canvas>
+        </div>
+
+        <div class="controls-panel">
+            <div class="control-group">
+                <label for="sliderA">Punto de inicio (a): <span id="valA">1.0</span></label>
+                <input type="range" id="sliderA" min="0.5" max="4.0" step="0.1" value="1.0">
+            </div>
+
+            <div class="control-group">
+                <label for="sliderB">Punto de fin (b): <span id="valB">7.0</span></label>
+                <input type="range" id="sliderB" min="4.5" max="8.5" step="0.1" value="7.0">
+            </div>
+
+            <div class="control-group">
+                <label for="sliderN">Intervalos (n - Par): <span id="valN">6</span></label>
+                <input type="range" id="sliderN" min="2" max="16" step="2" value="6">
+            </div>
+
+            <div class="stats">
+                <div>Área Exacta (Analítica): <span id="areaExacta" style="color: var(--accent-pink);">0.00</span></div>
+                <div>Aprox. Simpson: <span id="areaSimpson" style="color: var(--accent-teal);">0.00</span></div>
+                <div>Error Absoluto: <span id="errorCalc" style="color: var(--accent-orange);">0.00</span></div>
+            </div>
+
+            <div class="explanation">
+                <strong>¿De dónde vienen las parábolas?</strong><br>
+                Cada 2 subintervalos consecutivos, la regla toma 3 puntos de la curva real (indicados con las <span style="color:#fff; font-weight:bold;">✖</span>) y calcula analíticamente la ecuación matemática de una parábola única que pasa exactamente por esos 3 puntos. El área gris es la suma de los espacios encerrados bajo cada una de esas parábolas.
+            </div>
+
+            <div class="legend">
+                <div class="legend-item"><div class="color-box" style="background: var(--accent-pink);"></div> Curva Real: y = f(x)</div>
+                <div class="legend-item"><div class="color-box" style="background: rgba(255,255,255,0.25); border: 1px dashed var(--accent-orange);"></div> Parábolas de Simpson (Área aproximada)</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simpsonCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Controles de la interfaz
+        const sliderA = document.getElementById('sliderA');
+        const sliderB = document.getElementById('sliderB');
+        const sliderN = document.getElementById('sliderN');
+
+        const valA = document.getElementById('valA');
+        const valB = document.getElementById('valB');
+        const valN = document.getElementById('valN');
+
+        const areaExactaEl = document.getElementById('areaExacta');
+        const areaSimpsonEl = document.getElementById('areaSimpson');
+        const errorCalcEl = document.getElementById('errorCalc');
+
+        // Función matemática a evaluar (Curva suave similar a la de tu imagen de referencia)
+        function f(x) {
+            return 2.5 + 1.8 * Math.sin(x) + 1.2 * Math.cos(x * 1.7) + 0.1 * x * x;
+        }
+
+        // Integral exacta calculada de forma numérica de alta resolución para la comparación de precisión
+        function obtenerIntegralExacta(a, b) {
+            let pasos = 1000;
+            let h = (b - a) / pasos;
+            let suma = 0.5 * (f(a) + f(b));
+            for (let i = 1; i < pasos; i++) {
+                suma += f(a + i * h);
+            }
+            return suma * h;
+        }
+
+        // Transformación de coordenadas cartesianas matemáticas a los píxeles del lienzo (Canvas)
+        const config = {
+            minX: -0.5,
+            maxX: 9.5,
+            minY: -1.0,
+            maxY: 6.0
+        };
+
+        function aPixelX(x) {
+            return ((x - config.minX) / (config.maxX - config.minX)) * canvas.width;
+        }
+
+        function aPixelY(y) {
+            return canvas.height - ((y - config.minY) / (config.maxY - config.minY)) * canvas.height;
+        }
+
+        // Dibuja el fondo de rejilla cuadriculada estilo Manim/Matplotlib oscuro
+        function dibujarRejilla() {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+            ctx.lineWidth = 1;
+
+            // Rejilla Vertical
+            for (let x = Math.floor(config.minX); x <= config.maxX; x += 0.5) {
+                ctx.beginPath();
+                ctx.moveTo(aPixelX(x), 0);
+                ctx.lineTo(aPixelX(x), canvas.height);
+                ctx.stroke();
+            }
+            // Rejilla Horizontal
+            for (let y = Math.floor(config.minY); y <= config.maxY; y += 0.5) {
+                ctx.beginPath();
+                ctx.moveTo(0, aPixelY(y));
+                ctx.lineTo(canvas.width, aPixelY(y));
+                ctx.stroke();
+            }
+
+            // Ejes Principales X e Y
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.lineWidth = 2;
+
+            // Eje X
+            ctx.beginPath();
+            ctx.moveTo(0, aPixelY(0));
+            ctx.lineTo(canvas.width - 10, aPixelY(0));
+            ctx.stroke();
+            // Flecha Eje X
+            ctx.beginPath();
+            ctx.moveTo(canvas.width, aPixelY(0));
+            ctx.lineTo(canvas.width - 12, aPixelY(0) - 6);
+            ctx.lineTo(canvas.width - 12, aPixelY(0) + 6);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+            ctx.fill();
+
+            // Eje Y
+            ctx.beginPath();
+            ctx.moveTo(aPixelX(0), canvas.height);
+            ctx.lineTo(aPixelX(0), 10);
+            ctx.stroke();
+            // Flecha Eje Y
+            ctx.beginPath();
+            ctx.moveTo(aPixelX(0), 0);
+            ctx.lineTo(aPixelX(0) - 6, 12);
+            ctx.lineTo(aPixelX(0) + 6, 12);
+            ctx.fill();
+        }
+
+        // Dibuja la curva matemática original f(x)
+        function dibujarCurvaOriginal() {
+            ctx.beginPath();
+            ctx.strokeStyle = '#d946ef'; // Magenta / Rosado de la imagen original
+            ctx.lineWidth = 3;
+
+            let inicial = true;
+            for (let px = 0; px <= canvas.width; px++) {
+                // Mapear píxel a valor X
+                let x = config.minX + (px / canvas.width) * (config.maxX - config.minX);
+                let y = f(x);
+
+                if (inicial) {
+                    ctx.moveTo(px, aPixelY(y));
+                    inicial = false;
+                } else {
+                    ctx.lineTo(px, aPixelY(y));
+                }
+            }
+            ctx.stroke();
+
+            // Etiqueta de la curva text y = f(x)
+            ctx.fillStyle = '#d946ef';
+            ctx.font = 'italic bold 16px sans-serif';
+            ctx.fillText('y = f(x)', aPixelX(0.5), aPixelY(f(0.5)) - 20);
+        }
+
+        // Calcula los coeficientes polinómicos (A, B, C) de la parábola: y = Ax² + Bx + C
+        // a partir de tres puntos dados (x0,y0), (x1,y1) y (x2,y2)
+        function calcularParabolaPuntos(x0, y0, x1, y1, x2, y2) {
+            let denom = (x0 - x1) * (x0 - x2) * (x1 - x2);
+            let A = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / denom;
+            let B = (x2 * x2 * (y0 - y1) + x1 * x1 * (y2 - y0) + x0 * x0 * (y1 - y2)) / denom;
+            let C = (x1 * x2 * (x1 - x2) * y0 + x2 * x0 * (x2 - x0) * y1 + x0 * x1 * (x0 - x1) * y2) / denom;
+            return { A, B, C };
+        }
+
+        // Ejecuta toda la lógica interactiva principal y renderiza la regla de Simpson
+        function actualizar() {
+            let a = parseFloat(sliderA.value);
+            let b = parseFloat(sliderB.value);
+            let n = parseInt(sliderN.value);
+
+            // Validación de seguridad para que 'a' no supere a 'b'
+            if (a >= b) {
+                b = a + 0.5;
+                sliderB.value = b;
+            }
+
+            // Actualizar textos en HTML
+            valA.textContent = a.toFixed(1);
+            valB.textContent = b.toFixed(1);
+            valN.textContent = n;
+
+            // Limpieza del Lienzo
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Rejilla base
+            dibujarRejilla();
+
+            // Cálculos matemáticos del método de Simpson 1/3
+            let h = (b - a) / n;
+            let sumaSimpson = f(a) + f(b);
+
+            // Dibujado del área e interpolaciones parabólicas de Simpson
+            // Procesamos los subintervalos en pares (de 2 en 2)
+            for (let i = 0; i < n; i += 2) {
+                let x0 = a + i * h;
+                let x1 = a + (i + 1) * h;
+                let x2 = a + (i + 2) * h;
+
+                let y0 = f(x0);
+                let y1 = f(x1);
+                let y2 = f(x2);
+
+                // Sumas pesadas para la fórmula del algoritmo final
+                sumaSimpson += 4 * y1;
+                if (i + 2 < n) {
+                    sumaSimpson += 2 * y2;
+                }
+
+                // Obtener coeficientes de la parábola aproximada de esta sección
+                let parabola = calcularParabolaPuntos(x0, y0, x1, y1, x2, y2);
+
+                // 1. Dibujar y rellenar el sólido/espacio bajo esta parábola aproximada
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'; // Color gris transparente idéntico a tu foto
+                ctx.beginPath();
+                ctx.moveTo(aPixelX(x0), aPixelY(0));
+
+                // Trazar arco de la curva parabólica calculada pixel por pixel
+                let pInicio = Math.round(aPixelX(x0));
+                let pFin = Math.round(aPixelX(x2));
+                for (let px = pInicio; px <= pFin; px++) {
+                    let rx = config.minX + (px / canvas.width) * (config.maxX - config.minX);
+                    let ry = parabola.A * rx * rx + parabola.B * rx + parabola.C;
+                    ctx.lineTo(px, aPixelY(ry));
+                }
+                ctx.lineTo(aPixelX(x2), aPixelY(0));
+                ctx.closePath();
+                ctx.fill();
+
+                // 2. Trazar el borde superior (La parábola en sí)
+                ctx.strokeStyle = '#38bdf8'; // Azul claro brillante para distinguir la aproximación
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 4]); // Estilo segmentado para notar la diferencia con la real
+                ctx.beginPath();
+                for (let px = pInicio; px <= pFin; px++) {
+                    let rx = config.minX + (px / canvas.width) * (config.maxX - config.minX);
+                    let ry = parabola.A * rx * rx + parabola.B * rx + parabola.C;
+                    if(px === pInicio) ctx.moveTo(px, aPixelY(ry));
+                    else ctx.lineTo(px, aPixelY(ry));
+                }
+                ctx.stroke();
+                ctx.setLineDash([]); // Resetear trazo continuo
+
+                // 3. Dibujar las líneas divisorias discontinuas verticales (Líneas naranja o amarillas)
+                ctx.strokeStyle = '#f97316';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([5, 5]);
+
+                // Línea vertical x0
+                ctx.beginPath(); ctx.moveTo(aPixelX(x0), aPixelY(0)); ctx.lineTo(aPixelX(x0), aPixelY(y0)); ctx.stroke();
+                // Línea vertical x1 (intermedia)
+                ctx.beginPath(); ctx.moveTo(aPixelX(x1), aPixelY(0)); ctx.lineTo(aPixelX(x1), aPixelY(y1)); ctx.stroke();
+                // Línea de cierre final de la iteración actual (x2)
+                if (i + 2 >= n) {
+                    ctx.beginPath(); ctx.moveTo(aPixelX(x2), aPixelY(0)); ctx.lineTo(aPixelX(x2), aPixelY(y2)); ctx.stroke();
+                }
+                ctx.setLineDash([]);
+
+                // 4. Marcar con una "✖" blanca los puntos clave muestreados sobre la curva original
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                let tam = 5; // tamaño de la x
+                
+                const puntosDeInteres = [[x0,y0], [x1,y1], [x2,y2]];
+                puntosDeInteres.forEach(([cx, cy]) => {
+                    let px = aPixelX(cx);
+                    let py = aPixelY(cy);
+                    ctx.beginPath();
+                    ctx.moveTo(px - tam, py - tam); ctx.lineTo(px + tam, py + tam);
+                    ctx.moveTo(px + tam, py - tam); ctx.lineTo(px - tam, py + tam);
+                    ctx.stroke();
+                });
+            }
+
+            // Redibujamos la curva original por encima para que se note la sutil diferencia o "espacio de error"
+            dibujarCurvaOriginal();
+
+            // Dibujar textos indicadores de límites globales 'a' y 'b'
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 16px sans-serif';
+            ctx.fillText('a', aPixelX(a) - 4, aPixelY(0) + 20);
+            ctx.fillText('b', aPixelX(b) - 4, aPixelY(0) + 20);
+
+            // Cálculos finales de áreas para el panel de estadísticas numéricas
+            let areaSimpsonFinal = (h / 3) * sumaSimpson;
+            let areaAnaliticaFinal = obtenerIntegralExacta(a, b);
+            let errorAbsoluto = Math.abs(areaAnaliticaFinal - areaSimpsonFinal);
+
+            // Imprimir resultados numéricos actualizados en tiempo real
+            areaExactaEl.textContent = areaAnaliticaFinal.toFixed(5);
+            areaSimpsonEl.textContent = areaSimpsonFinal.toFixed(5);
+            errorCalcEl.textContent = errorAbsoluto.toFixed(5);
+        }
+
+        // Eventos de los deslizadores para refrescar inmediatamente la pantalla
+        sliderA.addEventListener('input', actualizar);
+        sliderB.addEventListener('input', actualizar);
+        sliderN.addEventListener('input', actualizar);
+
+        // Inicialización inicial al cargar el archivo HTML
+        actualizar();
+    </script>
+</body>
+</html>
